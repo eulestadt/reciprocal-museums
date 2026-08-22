@@ -1,0 +1,53 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Museum Study Spots//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+SUMMARY:Study Session: Harvard Art Museums
+DESCRIPTION:Study session at Calderwood Courtyard / Jenny's Cafe. Free admission for all.
+LOCATION:32 Quincy St, Cambridge, MA 02138
+DTSTART;TZID=America/New_York:20260822T130000
+DTEND;TZID=America/New_York:20260822T160000
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Study & Visit: Isabella Stewart Gardner Museum
+DESCRIPTION:Visit & study/reading at Cafe G / Living Room. Note: Reserve timed-entry ticket in advance using NARM (call 617-278-5156 or email boxoffice@isgm.org).
+LOCATION:25 Evans Way, Boston, MA 02115
+DTSTART;TZID=America/New_York:20260823T130000
+DTEND;TZID=America/New_York:20260823T160000
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Study Session: Boston Athenæum
+DESCRIPTION:Quiet study & reading session in historic reading rooms overlooking Granary Burying Ground.
+LOCATION:10 1/2 Beacon St, Boston, MA 02108
+DTSTART;TZID=America/New_York:20260829T130000
+DTEND;TZID=America/New_York:20260829T160000
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Study Session: McMullen Museum of Art (Boston College)
+DESCRIPTION:Quiet campus museum study session in the atrium/terrace. Free admission.
+LOCATION:2101 Commonwealth Avenue, Boston, MA 02135
+DTSTART;TZID=America/New_York:20260830T130000
+DTEND;TZID=America/New_York:20260830T160000
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Study & Day Trip: Peabody Essex Museum (PEM)
+DESCRIPTION:Study session in the glass-roofed atrium and cafe. Accessible via Commuter Rail.
+LOCATION:161 Essex St, Salem, MA 01970
+DTSTART;TZID=America/New_York:20260905T120000
+DTEND;TZID=America/New_York:20260905T160000
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Outdoor Reading & Study: deCordova Sculpture Park
+DESCRIPTION:Outdoor study & reading across 30 acres of sculpture park.
+LOCATION:51 Sandy Pond Rd, Lincoln, MA 01773
+DTSTART;TZID=America/New_York:20260906T130000
+DTEND;TZID=America/New_York:20260906T160000
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR
