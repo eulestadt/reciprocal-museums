@@ -24,19 +24,21 @@ An interactive map application pinning **1,772 reciprocal museums and cultural i
     - **`*` Pin Badge**: Concert, event, or special exhibition restrictions apply.
 
 - **🔍 Search & Deep Filtering**:
-  - Instant real-time search across **Museum Name**, **City**, **State / Province**, **Country**, **Phone Number**, or **Restriction Keywords**.
+  - Instant real-time search across **Museum Name**, **City**, **State / Province**, **Country**, **US Zip Code (e.g. `90210`) / Canadian Postal Code**, **Phone Number**, or **Restriction Keywords**.
   - Dropdown filter by State / Province / Territory (supports 50 US States, Canadian Provinces, Bermuda, Cayman Islands, and Puerto Rico).
   - Restriction toggle chips: *All*, *✨ No Restrictions*, *📍 Radius Rule*, *‡ Exhibition Excl.*, ** Event Restr.*.
 
-- **📍 "Near Me" Geolocation & Radius Slider**:
-  - Click **"Near Me"** to find all reciprocal museums within 10–300 miles of your current location.
-  - Real-time distance calculation in miles with nearest-first sorting.
+- **📍 "Near Me" & Zip Code Geolocation Radius**:
+  - Search any **5-digit US Zip Code** or **Canadian Postal Code** or click **"Near Me"** to find all reciprocal museums within an adjustable 10–300 mile radius.
+  - Real-time distance calculation in miles with nearest-first sorting and custom location markers.
 
-- **🗺️ Deep Google Maps & Action Integration**:
-  - Every museum card & popup has a direct **"🗺️ Open in Google Maps"** navigation button with turn-by-turn directions.
+- **⚙️ Settings Menu & Google Maps Integration**:
+  - Dedicated **Settings Modal** accessible from the header.
+  - **Cluster Nearby Museums Setting Toggle**: Switch seamlessly between clustered count bubbles and unclustered mode without losing or resetting your current map zoom level and camera position.
+  - **Google Maps JavaScript API Integration**: Configure your API key in Settings for satellite and vector layers.
+  - Every museum card & popup has a direct **"🗺️ Open in Google Maps"** navigation button with turn-by-turn directions (works with zero API key required).
   - Direct **"📞 Call Museum"** phone links with verified phone numbers.
   - Direct **"🔍 Web Search"** shortcuts to quickly check museum hours and exhibitions.
-  - Optional support for Google Maps JavaScript API.
 
 - **💾 Data Export**:
   - Export filtered museum lists to **CSV** or **GeoJSON** with complete program memberships, restriction details, phone numbers, and coordinates.

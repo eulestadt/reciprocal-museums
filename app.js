@@ -8,8 +8,11 @@ let clusterPinsEnabled = localStorage.getItem('cluster_pins') !== 'false';
 let markersById = {};
 let activeProgramFilter = 'all';
 let activeChipFilter = 'all';
-let userLocation = null;
+let userLocation = null; // { lat, lon, label }
+let activeZipLocation = null;
 let selectedMuseumId = null;
+const zipCache = {};
+let searchDebounceTimeout = null;
 
 // Initialize Lucide icons & map on load
 document.addEventListener('DOMContentLoaded', () => {
@@ -17,6 +20,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadData();
   setupEventListeners();
+
+  // Load Google Maps SDK if API key is stored
+  const savedGmapsKey = localStorage.getItem('google_maps_api_key');
+  if (savedGmapsKey) {
+    loadGoogleMapsSdk(savedGmapsKey);
+  }
 });
 
 // Initialize Leaflet Map
@@ -183,11 +192,104 @@ function getDistanceMiles(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-// Apply Filters (Network, Search, State, Restrictions, Near Me)
-function applyFilters() {
+// Lookup US 5-digit zip or Canadian postal code
+async function lookupZipCode(inputStr) {
+  const clean = inputStr.trim().toUpperCase();
+  if (zipCache[clean]) return zipCache[clean];
+
+  // 1. US 5-digit zip (e.g. 90210 or 90210-1234)
+  const usZipMatch = clean.match(/^(\d{5})(?:-\d{4})?$/);
+  if (usZipMatch) {
+    const zip5 = usZipMatch[1];
+    try {
+      const res = await fetch(`https://api.zippopotam.us/us/${zip5}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.places && data.places.length > 0) {
+          const p = data.places[0];
+          const result = {
+            zip: zip5,
+            lat: parseFloat(p.latitude),
+            lon: parseFloat(p.longitude),
+            city: p['place name'],
+            state: p['state abbreviation'] || p['state'],
+            name: `${p['place name']}, ${p['state abbreviation'] || p['state']}`
+          };
+          zipCache[clean] = result;
+          zipCache[zip5] = result;
+          return result;
+        }
+      }
+    } catch (e) {
+      console.warn('Zippopotam US lookup failed, trying fallback:', e);
+    }
+  }
+
+  // 2. Canadian postal code (e.g. M5S 2C6 or M5S)
+  const caMatch = clean.match(/^([A-Z]\d[A-Z])(?:\s*(\d[A-Z]\d))?$/);
+  if (caMatch) {
+    const fsa = caMatch[1];
+    try {
+      const res = await fetch(`https://api.zippopotam.us/ca/${fsa}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.places && data.places.length > 0) {
+          const p = data.places[0];
+          const result = {
+            zip: clean,
+            lat: parseFloat(p.latitude),
+            lon: parseFloat(p.longitude),
+            city: p['place name'],
+            state: p['state abbreviation'] || p['state'],
+            name: `${p['place name']}, ${p['state abbreviation'] || p['state']}`
+          };
+          zipCache[clean] = result;
+          return result;
+        }
+      }
+    } catch (e) {
+      console.warn('Zippopotam CA lookup failed:', e);
+    }
+  }
+
+  // 3. Fallback OpenStreetMap Nominatim postal code search
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(clean)}&format=json&limit=1`;
+    const res = await fetch(nomUrl, {
+      headers: { 'Accept': 'application/json' }
+    });
+    if (res.ok) {
+      const items = await res.json();
+      if (items && items.length > 0) {
+        const it = items[0];
+        const parts = (it.display_name || '').split(',');
+        const shortName = parts.slice(0, 2).join(', ').trim();
+        const result = {
+          zip: clean,
+          lat: parseFloat(it.lat),
+          lon: parseFloat(it.lon),
+          city: parts[0] || '',
+          state: parts[1] || '',
+          name: shortName || clean
+        };
+        zipCache[clean] = result;
+        return result;
+      }
+    }
+  } catch (e) {
+    console.warn('Nominatim fallback error:', e);
+  }
+
+  return null;
+}
+
+// Apply Filters (Network, Search, State, Restrictions, Location/Zip)
+function applyFilters(options = {}) {
+  const { autoFit = true, targetLocation = null } = options;
   const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
   const selectedState = document.getElementById('stateFilter').value;
-  const maxRadius = userLocation ? parseFloat(document.getElementById('radiusRange').value) : null;
+  const radiusEl = document.getElementById('radiusRange');
+  const maxRadius = userLocation && radiusEl ? parseFloat(radiusEl.value) : null;
 
   filteredMuseums = allMuseums.filter(m => {
     // Reciprocal Program Filter
@@ -199,8 +301,8 @@ function applyFilters() {
       if (!m.is_roam || !m.is_narm) return false;
     }
 
-    // Search query match
-    if (searchTerm) {
+    // Search query match (when not actively filtered by resolved zip location)
+    if (searchTerm && !activeZipLocation) {
       const match = 
         (m.museum && m.museum.toLowerCase().includes(searchTerm)) ||
         (m.city && m.city.toLowerCase().includes(searchTerm)) ||
@@ -231,30 +333,37 @@ function applyFilters() {
       if (!m.has_event_restriction) return false;
     }
 
-    // Near Me distance filter
-    if (userLocation && maxRadius && m.lat && m.lon) {
-      const dist = getDistanceMiles(userLocation.lat, userLocation.lon, m.lat, m.lon);
-      m.distance = dist;
-      if (dist > maxRadius) return false;
+    // Distance filter (for Near Me or Zip Code search)
+    if (userLocation && maxRadius) {
+      if (m.lat && m.lon) {
+        const dist = getDistanceMiles(userLocation.lat, userLocation.lon, m.lat, m.lon);
+        m.distance = dist;
+        if (dist > maxRadius) return false;
+      } else {
+        return false;
+      }
     } else if (userLocation && (!m.lat || !m.lon)) {
       return false;
+    } else {
+      delete m.distance;
     }
 
     return true;
   });
 
-  // If near me is active, sort by distance
+  // If location/zip is active, sort by distance
   if (userLocation) {
     filteredMuseums.sort((a, b) => (a.distance || 99999) - (b.distance || 99999));
   }
 
-  updateMapMarkers();
+  updateMapMarkers({ autoFit, targetLocation });
   renderMuseumList();
   updateStats();
 }
 
 // Update Markers on Leaflet Map
-function updateMapMarkers() {
+function updateMapMarkers(options = {}) {
+  const { autoFit = true, targetLocation = null } = options;
   if (markerClusterGroup) markerClusterGroup.clearLayers();
   if (plainMarkerGroup) plainMarkerGroup.clearLayers();
   markersById = {};
@@ -287,11 +396,13 @@ function updateMapMarkers() {
     }
   });
 
-  // Fit bounds if results exist and not empty
-  if (validBounds.length > 0 && !selectedMuseumId) {
-    if (validBounds.length === 1) {
+  // Fit bounds or center map ONLY when autoFit is explicitly true
+  if (autoFit && !selectedMuseumId) {
+    if (targetLocation && targetLocation.lat && targetLocation.lon) {
+      map.setView([targetLocation.lat, targetLocation.lon], 9);
+    } else if (validBounds.length === 1) {
       map.setView(validBounds[0], 12);
-    } else if (validBounds.length < allMuseums.length) {
+    } else if (validBounds.length > 0 && validBounds.length < allMuseums.length) {
       map.fitBounds(validBounds, { padding: [40, 40], maxZoom: 14 });
     }
   }
@@ -491,16 +602,21 @@ function selectMuseum(id, zoomMap = true) {
   }
 }
 
-// Toggle pin clustering mode
+// Toggle pin clustering mode without altering current map center or zoom level
 function setClusteringEnabled(enabled) {
   clusterPinsEnabled = enabled;
   localStorage.setItem('cluster_pins', enabled ? 'true' : 'false');
 
-  const descEl = document.getElementById('clusterSettingDesc');
-  if (descEl) {
-    descEl.textContent = enabled
+  const modalDescEl = document.getElementById('modalClusterSettingDesc');
+  if (modalDescEl) {
+    modalDescEl.textContent = enabled
       ? 'Group crowded pins into cluster bubbles'
       : 'All individual pins visible (no disappearing)';
+  }
+
+  const modalToggle = document.getElementById('modalClusterToggle');
+  if (modalToggle) {
+    modalToggle.checked = enabled;
   }
 
   if (map) {
@@ -513,7 +629,8 @@ function setClusteringEnabled(enabled) {
     }
   }
 
-  updateMapMarkers();
+  // Preserve user's exact zoom level and camera center (do not auto-fit)
+  updateMapMarkers({ autoFit: false });
 }
 
 // Update Stats counter
@@ -526,18 +643,107 @@ function updateStats() {
 function setupEventListeners() {
   const searchInput = document.getElementById('searchInput');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
+  const radiusContainer = document.getElementById('radiusFilterContainer');
+  const radiusRange = document.getElementById('radiusRange');
+  const radiusValueText = document.getElementById('radiusValueText');
+  const clearLocationBtn = document.getElementById('clearLocationBtn');
+  const locationSourceText = document.getElementById('locationSourceText');
+
+  // Search & Zip Code Input Handler
+  async function handleSearchChange() {
+    const rawVal = searchInput.value;
+    const query = rawVal.trim();
+    clearSearchBtn.style.display = query ? 'block' : 'none';
+    selectedMuseumId = null;
+
+    if (!query) {
+      if (activeZipLocation) {
+        clearZipLocation(false);
+      }
+      applyFilters({ autoFit: false });
+      return;
+    }
+
+    // Check if input is a US 5-digit zip or Canadian postal code
+    const isUsZip = /^\d{5}(?:-\d{4})?$/.test(query);
+    const isCaPostal = /^[A-Za-z]\d[A-Za-z](?:\s*\d[A-Za-z]\d)?$/.test(query);
+
+    if (isUsZip || isCaPostal) {
+      const loc = await lookupZipCode(query);
+      if (loc) {
+        activeZipLocation = loc;
+        userLocation = {
+          lat: loc.lat,
+          lon: loc.lon,
+          label: `Zip ${loc.zip || query} (${loc.name})`
+        };
+
+        if (radiusContainer) radiusContainer.style.display = 'flex';
+        if (locationSourceText) locationSourceText.textContent = `📍 Zip ${loc.zip || query} (${loc.name})`;
+
+        // Place / move zip marker on map
+        if (window.zipMarker) map.removeLayer(window.zipMarker);
+        window.zipMarker = L.circleMarker([loc.lat, loc.lon], {
+          radius: 9,
+          fillColor: '#f59e0b',
+          color: '#ffffff',
+          weight: 2.5,
+          opacity: 1,
+          fillOpacity: 0.95
+        }).bindPopup(`📍 <strong>Zip Code: ${loc.zip || query}</strong><br>${loc.name}`).addTo(map);
+
+        applyFilters({ autoFit: true, targetLocation: loc });
+        return;
+      }
+    }
+
+    // If active zip was set but user is now typing regular keywords
+    if (activeZipLocation) {
+      clearZipLocation(false);
+    }
+
+    applyFilters({ autoFit: true });
+  }
+
+  function clearZipLocation(resetInput = true) {
+    activeZipLocation = null;
+    if (userLocation && userLocation.label && userLocation.label.startsWith('Zip')) {
+      userLocation = null;
+      if (radiusContainer) radiusContainer.style.display = 'none';
+      if (window.zipMarker) {
+        map.removeLayer(window.zipMarker);
+        window.zipMarker = null;
+      }
+    }
+    if (resetInput && searchInput.value) {
+      const isZip = /^\d{5}(?:-\d{4})?$/.test(searchInput.value.trim());
+      if (isZip) {
+        searchInput.value = '';
+        clearSearchBtn.style.display = 'none';
+      }
+    }
+  }
 
   searchInput.addEventListener('input', () => {
-    clearSearchBtn.style.display = searchInput.value ? 'block' : 'none';
-    selectedMuseumId = null;
-    applyFilters();
+    clearTimeout(searchDebounceTimeout);
+    searchDebounceTimeout = setTimeout(() => {
+      handleSearchChange();
+    }, 250);
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      clearTimeout(searchDebounceTimeout);
+      handleSearchChange();
+    }
   });
 
   clearSearchBtn.addEventListener('click', () => {
     searchInput.value = '';
     clearSearchBtn.style.display = 'none';
     selectedMuseumId = null;
-    applyFilters();
+    clearZipLocation(false);
+    applyFilters({ autoFit: false });
   });
 
   // Program / Network Chips
@@ -547,14 +753,14 @@ function setupEventListeners() {
       chip.classList.add('active');
       activeProgramFilter = chip.getAttribute('data-program');
       selectedMuseumId = null;
-      applyFilters();
+      applyFilters({ autoFit: true });
     });
   });
 
   // State dropdown
   document.getElementById('stateFilter').addEventListener('change', () => {
     selectedMuseumId = null;
-    applyFilters();
+    applyFilters({ autoFit: true });
   });
 
   // Restriction Chips
@@ -564,24 +770,9 @@ function setupEventListeners() {
       chip.classList.add('active');
       activeChipFilter = chip.getAttribute('data-filter');
       selectedMuseumId = null;
-      applyFilters();
+      applyFilters({ autoFit: true });
     });
   });
-
-  // Pin clustering toggle setting
-  const clusterToggle = document.getElementById('clusterToggle');
-  const clusterSettingDesc = document.getElementById('clusterSettingDesc');
-  if (clusterToggle) {
-    clusterToggle.checked = clusterPinsEnabled;
-    if (clusterSettingDesc) {
-      clusterSettingDesc.textContent = clusterPinsEnabled
-        ? 'Group crowded pins into cluster bubbles'
-        : 'All individual pins visible (no disappearing)';
-    }
-    clusterToggle.addEventListener('change', (e) => {
-      setClusteringEnabled(e.target.checked);
-    });
-  }
 
   // Toggle List button
   const toggleListBtn = document.getElementById('toggleListBtn');
@@ -596,11 +787,6 @@ function setupEventListeners() {
 
   // Near Me Button
   const nearMeBtn = document.getElementById('nearMeBtn');
-  const radiusContainer = document.getElementById('radiusFilterContainer');
-  const radiusRange = document.getElementById('radiusRange');
-  const radiusValueText = document.getElementById('radiusValueText');
-  const clearLocationBtn = document.getElementById('clearLocationBtn');
-
   nearMeBtn.addEventListener('click', () => {
     if (!navigator.geolocation) {
       alert('Geolocation is not supported by your browser.');
@@ -611,14 +797,17 @@ function setupEventListeners() {
 
     navigator.geolocation.getCurrentPosition(
       pos => {
+        activeZipLocation = null;
         userLocation = {
           lat: pos.coords.latitude,
-          lon: pos.coords.longitude
+          lon: pos.coords.longitude,
+          label: 'Your Current Location'
         };
 
         nearMeBtn.innerHTML = `<i data-lucide="crosshair"></i><span>Near Me (Active)</span>`;
         lucide.createIcons();
-        radiusContainer.style.display = 'flex';
+        if (radiusContainer) radiusContainer.style.display = 'flex';
+        if (locationSourceText) locationSourceText.textContent = '📍 Your Location';
 
         if (window.userCircle) map.removeLayer(window.userCircle);
         window.userCircle = L.circleMarker([userLocation.lat, userLocation.lon], {
@@ -631,7 +820,7 @@ function setupEventListeners() {
         }).bindPopup('📍 Your Location').addTo(map);
 
         map.setView([userLocation.lat, userLocation.lon], 9);
-        applyFilters();
+        applyFilters({ autoFit: false });
       },
       err => {
         console.error(err);
@@ -644,44 +833,122 @@ function setupEventListeners() {
 
   radiusRange.addEventListener('input', () => {
     radiusValueText.textContent = `${radiusRange.value} miles`;
-    applyFilters();
+    applyFilters({ autoFit: false });
   });
 
   clearLocationBtn.addEventListener('click', () => {
     userLocation = null;
+    activeZipLocation = null;
     radiusContainer.style.display = 'none';
-    if (window.userCircle) map.removeLayer(window.userCircle);
+    if (window.userCircle) {
+      map.removeLayer(window.userCircle);
+      window.userCircle = null;
+    }
+    if (window.zipMarker) {
+      map.removeLayer(window.zipMarker);
+      window.zipMarker = null;
+    }
     nearMeBtn.innerHTML = `<i data-lucide="map-pin"></i><span>Near Me</span>`;
     lucide.createIcons();
-    applyFilters();
+
+    // If search box holds a 5-digit zip, clear it as well
+    if (searchInput.value && /^\d{5}(?:-\d{4})?$/.test(searchInput.value.trim())) {
+      searchInput.value = '';
+      clearSearchBtn.style.display = 'none';
+    }
+
+    applyFilters({ autoFit: false });
   });
 
   // CSV Export
   document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
 
-  // Google Maps Modal
-  const gmapsModal = document.getElementById('gmapsModal');
-  document.getElementById('gmapsToggleBtn').addEventListener('click', () => {
-    gmapsModal.classList.add('active');
-  });
+  // Settings Modal Elements & Handlers
+  const settingsModal = document.getElementById('settingsModal');
+  const settingsToggleBtn = document.getElementById('settingsToggleBtn');
+  const closeSettingsModalBtn = document.getElementById('closeSettingsModalBtn');
+  const settingsModalBackdrop = document.getElementById('settingsModalBackdrop');
+  const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+  const modalClusterToggle = document.getElementById('modalClusterToggle');
+  const modalClusterSettingDesc = document.getElementById('modalClusterSettingDesc');
+  const gmapsKeyInput = document.getElementById('gmapsKeyInput');
+  const toggleKeyVisibilityBtn = document.getElementById('toggleKeyVisibilityBtn');
+  const gmapsKeyStatus = document.getElementById('gmapsKeyStatus');
+  const clearGmapsKeyBtn = document.getElementById('clearGmapsKeyBtn');
 
-  document.getElementById('closeModalBtn').addEventListener('click', () => {
-    gmapsModal.classList.remove('active');
-  });
-
-  document.getElementById('cancelModalBtn').addEventListener('click', () => {
-    gmapsModal.classList.remove('active');
-  });
-
-  document.getElementById('saveGmapsKeyBtn').addEventListener('click', () => {
-    const key = document.getElementById('gmapsKeyInput').value.trim();
-    if (key) {
-      localStorage.setItem('google_maps_api_key', key);
-      alert('Google Maps API key saved! Loading Google Maps JavaScript SDK...');
-      loadGoogleMapsSdk(key);
+  function openSettingsModal() {
+    if (modalClusterToggle) {
+      modalClusterToggle.checked = clusterPinsEnabled;
     }
-    gmapsModal.classList.remove('active');
-  });
+    if (modalClusterSettingDesc) {
+      modalClusterSettingDesc.textContent = clusterPinsEnabled
+        ? 'Group crowded pins into cluster bubbles'
+        : 'All individual pins visible (no disappearing)';
+    }
+
+    const savedKey = localStorage.getItem('google_maps_api_key') || '';
+    if (gmapsKeyInput) {
+      gmapsKeyInput.value = savedKey;
+      gmapsKeyInput.type = 'password';
+    }
+    if (gmapsKeyStatus) {
+      if (savedKey) {
+        gmapsKeyStatus.style.display = 'block';
+        gmapsKeyStatus.textContent = '✓ Google Maps API Key configured & active in this browser';
+      } else {
+        gmapsKeyStatus.style.display = 'none';
+      }
+    }
+    if (clearGmapsKeyBtn) {
+      clearGmapsKeyBtn.style.display = savedKey ? 'inline-flex' : 'none';
+    }
+
+    settingsModal.classList.add('active');
+    lucide.createIcons();
+  }
+
+  function closeSettingsModal() {
+    settingsModal.classList.remove('active');
+  }
+
+  if (settingsToggleBtn) settingsToggleBtn.addEventListener('click', openSettingsModal);
+  if (closeSettingsModalBtn) closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+  if (settingsModalBackdrop) settingsModalBackdrop.addEventListener('click', closeSettingsModal);
+
+  if (modalClusterToggle) {
+    modalClusterToggle.addEventListener('change', (e) => {
+      setClusteringEnabled(e.target.checked);
+    });
+  }
+
+  if (toggleKeyVisibilityBtn && gmapsKeyInput) {
+    toggleKeyVisibilityBtn.addEventListener('click', () => {
+      const isPassword = gmapsKeyInput.type === 'password';
+      gmapsKeyInput.type = isPassword ? 'text' : 'password';
+      toggleKeyVisibilityBtn.innerHTML = isPassword ? `<i data-lucide="eye-off"></i>` : `<i data-lucide="eye"></i>`;
+      lucide.createIcons();
+    });
+  }
+
+  if (clearGmapsKeyBtn) {
+    clearGmapsKeyBtn.addEventListener('click', () => {
+      localStorage.removeItem('google_maps_api_key');
+      if (gmapsKeyInput) gmapsKeyInput.value = '';
+      if (gmapsKeyStatus) gmapsKeyStatus.style.display = 'none';
+      clearGmapsKeyBtn.style.display = 'none';
+    });
+  }
+
+  if (saveSettingsBtn) {
+    saveSettingsBtn.addEventListener('click', () => {
+      const key = gmapsKeyInput ? gmapsKeyInput.value.trim() : '';
+      if (key) {
+        localStorage.setItem('google_maps_api_key', key);
+        loadGoogleMapsSdk(key);
+      }
+      closeSettingsModal();
+    });
+  }
 }
 
 // Export filtered museums to CSV

@@ -42,9 +42,9 @@
           <i data-lucide="download"></i>
           <span>Export CSV</span>
         </button>
-        <button id="gmapsToggleBtn" class="btn btn-primary" title="Configure Google Maps API">
-          <i data-lucide="layers"></i>
-          <span>Google Maps API</span>
+        <button id="settingsToggleBtn" class="btn btn-secondary" title="Application Settings">
+          <i data-lucide="settings"></i>
+          <span>Settings</span>
         </button>
       </div>
     </header>
@@ -57,8 +57,8 @@
         <div class="sidebar-controls">
           <div class="search-box">
             <i data-lucide="search" class="search-icon"></i>
-            <input type="text" id="searchInput" placeholder="Search museum, city, state, or phone..." autocomplete="off">
-            <button id="clearSearchBtn" class="clear-btn" style="display:none;">&times;</button>
+            <input type="text" id="searchInput" placeholder="Search museum, city, state, zip (e.g. 90210), or phone..." autocomplete="off">
+            <button id="clearSearchBtn" class="clear-btn" style="display:none;" title="Clear search">&times;</button>
           </div>
 
           <!-- Reciprocal Program / Network Filter -->
@@ -104,26 +104,20 @@
             </div>
           </div>
 
-          <!-- Pin Clustering / Density Setting -->
-          <div class="settings-group">
-            <div class="setting-info">
-              <span class="setting-title"><i data-lucide="layers"></i> Cluster Nearby Museums</span>
-              <span class="setting-desc" id="clusterSettingDesc">Group crowded pins into cluster bubbles</span>
-            </div>
-            <label class="switch" title="Toggle marker clustering on/off">
-              <input type="checkbox" id="clusterToggle" checked>
-              <span class="switch-slider"></span>
-            </label>
-          </div>
-
-          <!-- Near Me Radius (Hidden by default until location requested) -->
+          <!-- Near Me / Zip Code Radius Container -->
           <div id="radiusFilterContainer" class="radius-container" style="display: none;">
+            <div class="radius-info-row">
+              <div class="location-label">
+                <i data-lucide="map-pin" class="pin-icon-small"></i>
+                <span id="locationSourceText">Near Me</span>
+              </div>
+              <button id="clearLocationBtn" class="btn-link" title="Reset location filter">Reset</button>
+            </div>
             <div class="radius-header">
-              <span>Distance: </span>
+              <span>Distance Radius:</span>
               <strong id="radiusValueText">50 miles</strong>
             </div>
             <input type="range" id="radiusRange" min="10" max="300" step="10" value="50">
-            <button id="clearLocationBtn" class="btn-link">Reset Location</button>
           </div>
 
           <div class="stats-bar">
@@ -161,27 +155,61 @@
     </div>
   </div>
 
-  <!-- Google Maps Key Modal -->
-  <div class="modal" id="gmapsModal">
-    <div class="modal-backdrop"></div>
+  <!-- Settings Modal -->
+  <div class="modal" id="settingsModal">
+    <div class="modal-backdrop" id="settingsModalBackdrop"></div>
     <div class="modal-content">
       <div class="modal-header">
-        <h3>Google Maps Integration</h3>
-        <button class="close-btn" id="closeModalBtn">&times;</button>
+        <div class="modal-title-wrap">
+          <i data-lucide="settings" class="modal-header-icon"></i>
+          <h3>Settings</h3>
+        </div>
+        <button class="close-btn" id="closeSettingsModalBtn" title="Close settings">&times;</button>
       </div>
       <div class="modal-body">
-        <p>The app currently renders via interactive OpenStreetMap tiles. If you have a <strong>Google Maps JavaScript API Key</strong>, you can enter it below to enable Google Maps Satellite, Street View, and Vector rendering:</p>
-        <div class="form-group">
-          <label for="gmapsKeyInput">Google Maps API Key:</label>
-          <input type="text" id="gmapsKeyInput" placeholder="AIzaSy...">
+        
+        <!-- Map & Pin Clustering Setting -->
+        <div class="settings-section">
+          <h4 class="settings-section-title"><i data-lucide="map-pin"></i> Map Display &amp; Pin Clustering</h4>
+          <div class="settings-card">
+            <div class="setting-info">
+              <span class="setting-title">Cluster Nearby Museums</span>
+              <span class="setting-desc" id="modalClusterSettingDesc">Group crowded pins into cluster bubbles</span>
+            </div>
+            <label class="switch" title="Toggle marker clustering on/off">
+              <input type="checkbox" id="modalClusterToggle" checked>
+              <span class="switch-slider"></span>
+            </label>
+          </div>
         </div>
-        <div class="modal-notes">
-          <small>Note: Key is saved locally in your browser. All "Open in Google Maps" deep links work directly without any API key required!</small>
+
+        <div class="modal-divider"></div>
+
+        <!-- Google Maps API Integration -->
+        <div class="settings-section">
+          <h4 class="settings-section-title"><i data-lucide="layers"></i> Google Maps JavaScript API</h4>
+          <p class="settings-note">
+            The map defaults to high-performance OpenStreetMap vector tiles. You can optionally supply your <strong>Google Maps JavaScript API Key</strong> for satellite view, street view, and vector map features:
+          </p>
+          <div class="form-group" style="margin-top: 0.5rem;">
+            <label for="gmapsKeyInput">Google Maps API Key:</label>
+            <div class="api-key-input-wrap">
+              <input type="password" id="gmapsKeyInput" placeholder="AIzaSy..." autocomplete="off">
+              <button type="button" id="toggleKeyVisibilityBtn" class="btn-icon" title="Show / Hide API key">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+          </div>
+          <div id="gmapsKeyStatus" class="key-status-text" style="display: none;"></div>
+          <div class="modal-notes">
+            <small>💡 <strong>Note:</strong> All "🗺️ Open in Google Maps" turn-by-turn navigation buttons on museum cards work directly in your browser without requiring an API key.</small>
+          </div>
         </div>
+
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" id="cancelModalBtn">Cancel</button>
-        <button class="btn btn-primary" id="saveGmapsKeyBtn">Apply Google Maps</button>
+        <button class="btn btn-secondary" id="clearGmapsKeyBtn" style="display: none;">Remove API Key</button>
+        <button class="btn btn-primary" id="saveSettingsBtn">Done</button>
       </div>
     </div>
   </div>
