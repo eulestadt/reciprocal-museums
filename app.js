@@ -36,12 +36,28 @@ function initMap() {
 
   L.control.zoom({ position: 'topright' }).addTo(map);
 
-  // CartoDB Voyager Map Tiles
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: 'abcd',
-    maxZoom: 20
-  }).addTo(map);
+  // CARTO public Voyager tiles now serve blank placeholders. OSM first;
+  // Esri World Street Map if OSM rejects the request (Referer / usage policy).
+  const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+    referrerPolicy: 'strict-origin-when-cross-origin'
+  });
+  const esriTiles = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom',
+      maxZoom: 19
+    }
+  );
+  osmTiles.addTo(map);
+  let usingEsriFallback = false;
+  osmTiles.on('tileerror', () => {
+    if (usingEsriFallback) return;
+    usingEsriFallback = true;
+    map.removeLayer(osmTiles);
+    esriTiles.addTo(map);
+  });
 
   // Marker Cluster Group
   markerClusterGroup = L.markerClusterGroup({

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Reciprocal Museums Interactive Map (NARM &amp; ROAM)</title>
   
   <!-- Leaflet CSS & JS -->
@@ -189,7 +190,7 @@
         <div class="settings-section">
           <h4 class="settings-section-title"><i data-lucide="layers"></i> Google Maps JavaScript API</h4>
           <p class="settings-note">
-            The map defaults to high-performance OpenStreetMap vector tiles. You can optionally supply your <strong>Google Maps JavaScript API Key</strong> for satellite view, street view, and vector map features:
+            The map uses OpenStreetMap street tiles (Esri World Street Map if OSM is blocked). You can optionally supply a <strong>Google Maps JavaScript API Key</strong> in this browser:
           </p>
           <div class="form-group" style="margin-top: 0.5rem;">
             <label for="gmapsKeyInput">Google Maps API Key:</label>
