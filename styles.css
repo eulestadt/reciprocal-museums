@@ -779,6 +779,55 @@ body {
 .badge-mini.event { background: rgba(245, 158, 11, 0.25); color: #fbbf24; }
 .badge-mini.exhib { background: rgba(249, 115, 22, 0.25); color: #fb923c; }
 
+/* Cluster count bubbles — body text is near-white, so unstyled
+   MarkerCluster labels vanish on the cream basemap. */
+.marker-cluster-custom {
+  background: transparent !important;
+  border: none !important;
+}
+
+.custom-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  color: #ffffff;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  box-sizing: border-box;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.45);
+}
+
+.custom-cluster span {
+  color: #ffffff;
+  line-height: 1;
+}
+
+.custom-cluster.small {
+  background: #2563eb;
+  font-size: 13px;
+}
+
+.custom-cluster.medium {
+  background: #1d4ed8;
+  font-size: 14px;
+}
+
+.custom-cluster.large {
+  background: #1e40af;
+  font-size: 15px;
+}
+
+.custom-cluster.xlarge {
+  background: #1e3a8a;
+  font-size: 16px;
+}
+
 /* Leaflet Popup Custom Styling */
 .leaflet-popup-content-wrapper {
   background: var(--bg-surface) !important;

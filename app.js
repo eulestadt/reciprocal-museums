@@ -59,25 +59,7 @@ function initMap() {
     esriTiles.addTo(map);
   });
 
-  // Marker Cluster Group
-  markerClusterGroup = L.markerClusterGroup({
-    maxClusterRadius: 45,
-    spiderfyOnMaxZoom: true,
-    showCoverageOnHover: false,
-    zoomToBoundsOnClick: true,
-    iconCreateFunction: function (cluster) {
-      const count = cluster.getChildCount();
-      let sizeClass = 'small';
-      if (count > 25) sizeClass = 'medium';
-      if (count > 75) sizeClass = 'large';
-      
-      return L.divIcon({
-        html: `<div class="custom-cluster ${sizeClass}"><span>${count}</span></div>`,
-        className: 'marker-cluster-custom',
-        iconSize: L.point(40, 40)
-      });
-    }
-  });
+  markerClusterGroup = createMarkerClusterGroup();
 
   // Plain Feature Group for unclustered individual pins
   plainMarkerGroup = L.featureGroup();
@@ -87,6 +69,66 @@ function initMap() {
   } else {
     map.addLayer(plainMarkerGroup);
   }
+}
+
+// Pin glyph is 28×38. Cluster while those glyphs would overlap, including
+// pins stacked on the same spot. Wider radius at overview zooms so nearby
+// cities clump instead of scattering unreadably small counts.
+const PIN_ICON_WIDTH = 28;
+
+function clusterRadiusForZoom(zoom) {
+  // Pixel radius from cluster center. At overview zooms this is a bit
+  // larger than the old fixed 45px so nearby cities clump; from street
+  // zoom down it tracks the 28×38 pin so only overlapping glyphs merge,
+  // including pins stacked on the same coordinates.
+  if (zoom <= 3) return 80;
+  if (zoom <= 4) return 68;
+  if (zoom <= 5) return 58;
+  if (zoom <= 6) return 52;
+  if (zoom <= 8) return 44;
+  if (zoom <= 10) return 36;
+  if (zoom <= 12) return PIN_ICON_WIDTH;
+  if (zoom <= 14) return 22;
+  return 16;
+}
+
+function createClusterIcon(cluster) {
+  const count = cluster.getChildCount();
+  let sizeClass = 'small';
+  let size = 36;
+  if (count >= 200) {
+    sizeClass = 'xlarge';
+    size = 56;
+  } else if (count >= 75) {
+    sizeClass = 'large';
+    size = 48;
+  } else if (count >= 25) {
+    sizeClass = 'medium';
+    size = 42;
+  }
+
+  return L.divIcon({
+    html: `<div class="custom-cluster ${sizeClass}"><span>${count}</span></div>`,
+    className: 'marker-cluster-custom',
+    iconSize: L.point(size, size),
+    iconAnchor: [size / 2, size / 2]
+  });
+}
+
+function createMarkerClusterGroup() {
+  return L.markerClusterGroup({
+    maxClusterRadius: clusterRadiusForZoom,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    zoomToBoundsOnClick: true,
+    removeOutsideVisibleBounds: true,
+    animate: false,
+    animateAddingMarkers: false,
+    chunkedLoading: true,
+    chunkInterval: 200,
+    chunkDelay: 50,
+    iconCreateFunction: createClusterIcon
+  });
 }
 
 // Load parsed museum data
@@ -384,7 +426,7 @@ function updateMapMarkers(options = {}) {
   if (plainMarkerGroup) plainMarkerGroup.clearLayers();
   markersById = {};
 
-  const currentLayerGroup = clusterPinsEnabled ? markerClusterGroup : plainMarkerGroup;
+  const markers = [];
   const validBounds = [];
 
   filteredMuseums.forEach(m => {
@@ -404,13 +446,18 @@ function updateMapMarkers(options = {}) {
         selectMuseum(m.id, false);
       });
 
-      if (currentLayerGroup) {
-        currentLayerGroup.addLayer(marker);
-      }
+      markers.push(marker);
       markersById[m.id] = marker;
       validBounds.push([m.lat, m.lon]);
     }
   });
+
+  // addLayers rebuilds the cluster grid once; per-marker addLayer does it n times.
+  if (clusterPinsEnabled && markerClusterGroup) {
+    markerClusterGroup.addLayers(markers);
+  } else if (plainMarkerGroup) {
+    markers.forEach((marker) => plainMarkerGroup.addLayer(marker));
+  }
 
   // Fit bounds or center map ONLY when autoFit is explicitly true
   if (autoFit && !selectedMuseumId) {
