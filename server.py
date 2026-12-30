@@ -162,6 +162,17 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("X-Robots-Tag", "noindex")
         super().end_headers()
 
+    def do_HEAD(self):
+        path = urlparse(self.path).path
+        if path == "/sitemap.xml" or path.startswith("/m/"):
+            self._omit_body = True
+            try:
+                self.do_GET()
+            finally:
+                self._omit_body = False
+            return
+        super().do_HEAD()
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/sitemap.xml":
@@ -182,6 +193,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
+        if getattr(self, "_omit_body", False):
+            return
         self.wfile.write(data)
 
     def _serve_sitemap(self):
