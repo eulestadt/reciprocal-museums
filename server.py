@@ -12,6 +12,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
+        path = self.path.split('?', 1)[0]
+        if path.endswith('.json'):
+            self.send_header('X-Robots-Tag', 'noindex')
         super().end_headers()
 
 if __name__ == '__main__':
