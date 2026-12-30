@@ -4,7 +4,41 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Reciprocal Museums Interactive Map (NARM &amp; ROAM)</title>
+  <title>NARM &amp; ROAM Reciprocal Museums Map | 1,772 Institutions</title>
+  <meta name="description" content="Free interactive map of 1,772 NARM and ROAM reciprocal museums across North America. Search by city, state, or zip and filter by membership and restrictions.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://reciprocal.phoenix.boston/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/og-image.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Reciprocal Museums Explorer">
+  <meta property="og:url" content="https://reciprocal.phoenix.boston/">
+  <meta property="og:title" content="NARM &amp; ROAM Reciprocal Museums Map">
+  <meta property="og:description" content="Search 1,772 NARM and ROAM reciprocal museums on an interactive map. Filter by state, zip, dual membership, and admission rules.">
+  <meta property="og:image" content="https://reciprocal.phoenix.boston/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="NARM &amp; ROAM Reciprocal Museums Map">
+  <meta name="twitter:description" content="Free map of 1,772 NARM and ROAM reciprocal museums across North America.">
+  <meta name="twitter:image" content="https://reciprocal.phoenix.boston/og-image.png">
+  <meta name="theme-color" content="#0f172a">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Reciprocal Museums Explorer",
+    "url": "https://reciprocal.phoenix.boston/",
+    "description": "Interactive map of 1,772 NARM and ROAM reciprocal museums and cultural institutions across North America.",
+    "applicationCategory": "TravelApplication",
+    "operatingSystem": "Any",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Phoenix Wang", "url": "https://phoenix.boston/" }
+  }
+  </script>
   
   <!-- Leaflet CSS & JS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
@@ -21,9 +55,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <noscript>
+    <p>JavaScript is required for the interactive map. Reciprocal Museums Explorer lists 1,772 NARM (North American Reciprocal Museum Association) and ROAM (Reciprocal Organization of Associated Museums) member institutions across the United States, Canada, and nearby regions.</p>
+  </noscript>
   <div class="app-container">
     <!-- Header -->
     <header class="app-header">
@@ -31,7 +68,7 @@
         <div class="logo-icon">🏛️</div>
         <div>
           <h1>Reciprocal Museums Explorer</h1>
-          <p class="subtitle">NARM & ROAM Associations (Summer 2026 Listing)</p>
+          <p class="subtitle">NARM &amp; ROAM reciprocal museum map · Summer 2026 listing</p>
         </div>
       </div>
       <div class="header-actions">
@@ -215,6 +252,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>

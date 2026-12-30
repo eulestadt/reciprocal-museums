@@ -13,6 +13,64 @@ let activeZipLocation = null;
 let selectedMuseumId = null;
 const zipCache = {};
 let searchDebounceTimeout = null;
+const DEFAULT_DOCUMENT_TITLE = 'NARM & ROAM Reciprocal Museums Map | 1,772 Institutions';
+
+function slugifyMuseumText(text) {
+  return String(text || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80) || 'museum';
+}
+
+function museumSlug(m) {
+  const base = slugifyMuseumText(m.museum);
+  const loc = slugifyMuseumText(m.city || m.state || '');
+  return loc ? `${m.id}-${base}-${loc}` : `${m.id}-${base}`;
+}
+
+function museumPermalinkPath(m) {
+  return `/m/${museumSlug(m)}`;
+}
+
+function museumPermalinkLabel(m) {
+  return `${location.host}${museumPermalinkPath(m)}`;
+}
+
+function museumIdFromPath() {
+  const match = location.pathname.match(/^\/m\/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function websiteRowHtml(m) {
+  if (!m.website) return '';
+  let href = String(m.website).trim();
+  if (!/^https?:\/\//i.test(href)) href = `https://${href}`;
+  const label = href.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+  return `<div class="card-url">🔗 <a href="${escapeHtml(href)}" class="museum-website" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a></div>`;
+}
+
+function syncMuseumUrl(museum, replace = false) {
+  const path = museumPermalinkPath(museum);
+  const state = { museumId: museum.id };
+  if (location.pathname === path) {
+    history.replaceState(state, '', path);
+    return;
+  }
+  if (replace) history.replaceState(state, '', path);
+  else history.pushState(state, '', path);
+}
 
 // Initialize Lucide icons & map on load
 document.addEventListener('DOMContentLoaded', () => {
@@ -81,15 +139,15 @@ function clusterRadiusForZoom(zoom) {
   // larger than the old fixed 45px so nearby cities clump; from street
   // zoom down it tracks the 28×38 pin so only overlapping glyphs merge,
   // including pins stacked on the same coordinates.
-  if (zoom <= 3) return 80;
-  if (zoom <= 4) return 68;
-  if (zoom <= 5) return 58;
-  if (zoom <= 6) return 52;
-  if (zoom <= 8) return 44;
-  if (zoom <= 10) return 36;
-  if (zoom <= 12) return PIN_ICON_WIDTH;
-  if (zoom <= 14) return 22;
-  return 16;
+  if (zoom <= 3) return 72;
+  if (zoom <= 4) return 60;
+  if (zoom <= 5) return 50;
+  if (zoom <= 6) return 44;
+  if (zoom <= 8) return 36;
+  if (zoom <= 10) return 28;
+  if (zoom <= 12) return 16;
+  if (zoom <= 14) return 12;
+  return 8;
 }
 
 function createClusterIcon(cluster) {
@@ -134,7 +192,7 @@ function createMarkerClusterGroup() {
 // Load parsed museum data
 async function loadData() {
   try {
-    const res = await fetch('museums.json');
+    const res = await fetch('/museums.json');
     if (!res.ok) {
       throw new Error(`HTTP error! status: ${res.status}`);
     }
@@ -143,7 +201,12 @@ async function loadData() {
     
     updateProgramCounts(allMuseums);
     populateStateFilter(allMuseums);
+    const pathMuseumId = museumIdFromPath();
+    if (pathMuseumId) selectedMuseumId = pathMuseumId;
     applyFilters();
+    if (pathMuseumId) {
+      selectMuseum(pathMuseumId, true, { replace: true });
+    }
   } catch (err) {
     console.error('Error loading museums:', err);
     document.getElementById('resultsCount').innerText = 'Loading data... (please refresh when geocoding completes)';
@@ -367,6 +430,7 @@ function applyFilters(options = {}) {
         (m.state && m.state.toLowerCase().includes(searchTerm)) ||
         (m.country && m.country.toLowerCase().includes(searchTerm)) ||
         (m.phone && m.phone.includes(searchTerm)) ||
+        (m.website && m.website.toLowerCase().includes(searchTerm)) ||
         (m.roam_restriction_details && m.roam_restriction_details.toLowerCase().includes(searchTerm)) ||
         (m.narm_restriction_details && m.narm_restriction_details.toLowerCase().includes(searchTerm));
       if (!match) return false;
@@ -516,6 +580,7 @@ function createPopupHtml(m) {
   if (m.phone) {
     phoneHtml = `<div class="card-phone">📞 <a href="tel:${m.phone.replace(/[^0-9+]/g, '')}">${m.phone}</a></div>`;
   }
+  const urlHtml = websiteRowHtml(m);
 
   let locationText = `📍 ${m.city ? m.city + ', ' : ''}${m.state}`;
   if (m.country && m.country !== 'United States' && m.country !== m.state) {
@@ -527,6 +592,7 @@ function createPopupHtml(m) {
       <div class="popup-title">${m.museum}</div>
       <div class="popup-location">${locationText}</div>
       ${phoneHtml}
+      ${urlHtml}
       <div class="card-badges">${programBadges} ${restrictionBadges}</div>
       ${notesHtml}
       <div class="popup-actions">
@@ -534,6 +600,7 @@ function createPopupHtml(m) {
           🗺️ Google Maps
         </a>
         ${m.phone ? `<a href="tel:${m.phone.replace(/[^0-9+]/g, '')}" class="popup-btn phone">📞 Call</a>` : ''}
+        ${m.website ? `<a href="${escapeHtml(/^https?:\/\//i.test(m.website) ? m.website : 'https://' + m.website)}" target="_blank" rel="noopener noreferrer" class="popup-btn secondary">🌐 Website</a>` : ''}
         <a href="${googleSearchUrl}" target="_blank" rel="noopener" class="popup-btn secondary">
           🔍 Search
         </a>
@@ -610,6 +677,7 @@ function renderMuseumList() {
     if (m.phone) {
       phoneHtml = `<div class="card-phone">📞 <a href="tel:${m.phone.replace(/[^0-9+]/g, '')}">${m.phone}</a></div>`;
     }
+    const urlHtml = websiteRowHtml(m);
 
     let locationText = `📍 ${m.city ? m.city + ', ' : ''}${m.state}`;
     if (m.country && m.country !== 'United States' && m.country !== m.state) {
@@ -625,11 +693,16 @@ function renderMuseumList() {
         <span>${locationText}</span>
       </div>
       ${phoneHtml}
+      ${urlHtml}
       <div class="card-badges">${programBadges} ${restrictionBadges}</div>
       ${notesHtml}
     `;
 
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (event) => {
+      if (event.target.closest('.museum-website')) {
+        event.stopPropagation();
+        return;
+      }
       selectMuseum(m.id, true);
     });
 
@@ -640,10 +713,12 @@ function renderMuseumList() {
 }
 
 // Select a Museum (Fly to marker and open popup)
-function selectMuseum(id, zoomMap = true) {
+function selectMuseum(id, zoomMap = true, options = {}) {
   selectedMuseumId = id;
   const museum = allMuseums.find(m => m.id === id);
   if (!museum) return;
+  syncMuseumUrl(museum, options.replace === true);
+  document.title = `${museum.museum} | NARM & ROAM Reciprocal Museums Map`;
 
   document.querySelectorAll('.museum-card').forEach(c => c.classList.remove('selected'));
   const card = document.getElementById(`museum-card-${id}`);
@@ -704,6 +779,17 @@ function updateStats() {
 
 // Event Listeners setup
 function setupEventListeners() {
+  window.addEventListener('popstate', () => {
+    const pathId = museumIdFromPath();
+    if (pathId) {
+      selectMuseum(pathId, true, { replace: true });
+      return;
+    }
+    selectedMuseumId = null;
+    document.title = DEFAULT_DOCUMENT_TITLE;
+    document.querySelectorAll('.museum-card').forEach(c => c.classList.remove('selected'));
+  });
+
   const searchInput = document.getElementById('searchInput');
   const clearSearchBtn = document.getElementById('clearSearchBtn');
   const radiusContainer = document.getElementById('radiusFilterContainer');
@@ -1022,7 +1108,7 @@ function exportToCsv() {
   }
 
   const headers = [
-    'ID', 'Museum', 'City', 'State', 'Country', 'Phone', 'Programs',
+    'ID', 'Museum', 'City', 'State', 'Country', 'Phone', 'Website', 'Programs',
     'NARM Restrictions', 'NARM Restriction Details',
     'ROAM Restrictions', 'ROAM Restriction Details',
     'Latitude', 'Longitude'
@@ -1035,6 +1121,7 @@ function exportToCsv() {
     `"${(m.state || '').replace(/"/g, '""')}"`,
     `"${(m.country || '').replace(/"/g, '""')}"`,
     `"${(m.phone || '').replace(/"/g, '""')}"`,
+    `"${(m.website || '').replace(/"/g, '""')}"`,
     `"${(m.programs || []).join('; ')}"`,
     `"${(m.narm_restrictions || '').replace(/"/g, '""')}"`,
     `"${(m.narm_restriction_details || '').replace(/"/g, '""')}"`,
