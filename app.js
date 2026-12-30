@@ -81,15 +81,15 @@ function clusterRadiusForZoom(zoom) {
   // larger than the old fixed 45px so nearby cities clump; from street
   // zoom down it tracks the 28×38 pin so only overlapping glyphs merge,
   // including pins stacked on the same coordinates.
-  if (zoom <= 3) return 80;
-  if (zoom <= 4) return 68;
-  if (zoom <= 5) return 58;
-  if (zoom <= 6) return 52;
-  if (zoom <= 8) return 44;
-  if (zoom <= 10) return 36;
-  if (zoom <= 12) return PIN_ICON_WIDTH;
-  if (zoom <= 14) return 22;
-  return 16;
+  if (zoom <= 3) return 88;
+  if (zoom <= 4) return 74;
+  if (zoom <= 5) return 64;
+  if (zoom <= 6) return 58;
+  if (zoom <= 8) return 50;
+  if (zoom <= 10) return 42;
+  if (zoom <= 12) return PIN_ICON_WIDTH + 6;
+  if (zoom <= 14) return 28;
+  return 22;
 }
 
 function createClusterIcon(cluster) {
