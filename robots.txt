@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /geocode_cache.json
+
+Sitemap: https://reciprocal.phoenix.boston/sitemap.xml
