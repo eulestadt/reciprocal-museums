@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>NARM &amp; ROAM Reciprocal Museums Map | 1,772 Institutions</title>
   <meta name="description" content="Free interactive map of 1,772 NARM and ROAM reciprocal museums across North America. Search by city, state, or zip and filter by membership and restrictions.">
@@ -68,17 +68,13 @@
         <div class="logo-icon">🏛️</div>
         <div>
           <h1>Reciprocal Museums Explorer</h1>
-          <p class="subtitle">NARM &amp; ROAM reciprocal museum map · Summer 2026 listing</p>
+          <p class="subtitle">NARM &amp; ROAM reciprocal museum map</p>
         </div>
       </div>
       <div class="header-actions">
         <button id="nearMeBtn" class="btn btn-secondary" title="Find museums near your current location">
           <i data-lucide="map-pin"></i>
           <span>Near Me</span>
-        </button>
-        <button id="exportCsvBtn" class="btn btn-secondary" title="Export filtered list to CSV">
-          <i data-lucide="download"></i>
-          <span>Export CSV</span>
         </button>
         <button id="settingsToggleBtn" class="btn btn-secondary" title="Application Settings">
           <i data-lucide="settings"></i>
@@ -91,6 +87,10 @@
     <div class="main-layout">
       <!-- Sidebar -->
       <aside class="sidebar" id="sidebar">
+        <button type="button" id="sheetHandle" class="sheet-handle" aria-expanded="false" aria-controls="sidebar">
+          <span class="sheet-handle-bar"></span>
+          <span class="sheet-handle-label">Search museums</span>
+        </button>
         <!-- Search & Filter Controls -->
         <div class="sidebar-controls">
           <div class="search-box">
@@ -152,7 +152,7 @@
               <button id="clearLocationBtn" class="btn-link" title="Reset location filter">Reset</button>
             </div>
             <div class="radius-header">
-              <span>Distance Radius:</span>
+              <span>Map radius:</span>
               <strong id="radiusValueText">50 miles</strong>
             </div>
             <input type="range" id="radiusRange" min="10" max="300" step="10" value="50">
@@ -223,30 +223,22 @@
 
         <div class="modal-divider"></div>
 
-        <!-- Google Maps API Integration -->
         <div class="settings-section">
-          <h4 class="settings-section-title"><i data-lucide="layers"></i> Google Maps JavaScript API</h4>
-          <p class="settings-note">
-            The map uses OpenStreetMap street tiles (Esri World Street Map if OSM is blocked). You can optionally supply a <strong>Google Maps JavaScript API Key</strong> in this browser:
-          </p>
-          <div class="form-group" style="margin-top: 0.5rem;">
-            <label for="gmapsKeyInput">Google Maps API Key:</label>
-            <div class="api-key-input-wrap">
-              <input type="password" id="gmapsKeyInput" placeholder="AIzaSy..." autocomplete="off">
-              <button type="button" id="toggleKeyVisibilityBtn" class="btn-icon" title="Show / Hide API key">
-                <i data-lucide="eye"></i>
-              </button>
+          <h4 class="settings-section-title"><i data-lucide="download"></i> Export</h4>
+          <div class="settings-card">
+            <div class="setting-info">
+              <span class="setting-title">Export CSV</span>
+              <span class="setting-desc">Download the current list, including museum websites</span>
             </div>
-          </div>
-          <div id="gmapsKeyStatus" class="key-status-text" style="display: none;"></div>
-          <div class="modal-notes">
-            <small>💡 <strong>Note:</strong> All "🗺️ Open in Google Maps" turn-by-turn navigation buttons on museum cards work directly in your browser without requiring an API key.</small>
+            <button id="exportCsvBtn" class="btn btn-secondary" title="Export filtered list to CSV">
+              <i data-lucide="download"></i>
+              <span>CSV</span>
+            </button>
           </div>
         </div>
 
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" id="clearGmapsKeyBtn" style="display: none;">Remove API Key</button>
         <button class="btn btn-primary" id="saveSettingsBtn">Done</button>
       </div>
     </div>
