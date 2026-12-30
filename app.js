@@ -11,9 +11,89 @@ let activeChipFilter = 'all';
 let userLocation = null; // { lat, lon, label }
 let activeZipLocation = null;
 let selectedMuseumId = null;
+let locationDot = null;
+let radiusCircle = null;
+let zipMarker = null;
 const zipCache = {};
 let searchDebounceTimeout = null;
 const DEFAULT_DOCUMENT_TITLE = 'NARM & ROAM Reciprocal Museums Map | 1,772 Institutions';
+const MOBILE_SHEET_MQ = '(max-width: 768px)';
+
+function isMobileLayout() {
+  return window.matchMedia(MOBILE_SHEET_MQ).matches;
+}
+
+function milesToMeters(miles) {
+  return Number(miles) * 1609.344;
+}
+
+function getRadiusMiles() {
+  const el = document.getElementById('radiusRange');
+  return el ? Number(el.value) : 50;
+}
+
+function setMobileSheetExpanded(expanded) {
+  const sidebar = document.getElementById('sidebar');
+  const handle = document.getElementById('sheetHandle');
+  if (!sidebar) return;
+  sidebar.classList.toggle('sheet-expanded', expanded);
+  if (handle) {
+    handle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    const label = handle.querySelector('.sheet-handle-label');
+    if (label) label.textContent = expanded ? 'Close search' : 'Search museums';
+  }
+}
+
+function clearLocationOverlays() {
+  if (!map) return;
+  if (locationDot) {
+    map.removeLayer(locationDot);
+    locationDot = null;
+  }
+  if (radiusCircle) {
+    map.removeLayer(radiusCircle);
+    radiusCircle = null;
+  }
+  if (zipMarker) {
+    map.removeLayer(zipMarker);
+    zipMarker = null;
+  }
+}
+
+function syncLocationCircle() {
+  if (!map || !userLocation) {
+    if (map && radiusCircle) {
+      map.removeLayer(radiusCircle);
+      radiusCircle = null;
+    }
+    return;
+  }
+  const latlng = L.latLng(userLocation.lat, userLocation.lon);
+  const meters = milesToMeters(getRadiusMiles());
+  if (radiusCircle) {
+    radiusCircle.setLatLng(latlng);
+    radiusCircle.setRadius(meters);
+  } else {
+    radiusCircle = L.circle(latlng, {
+      radius: meters,
+      color: '#38bdf8',
+      weight: 2,
+      opacity: 0.9,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.12,
+      interactive: false
+    }).addTo(map);
+  }
+}
+
+function fitMapToRadius() {
+  if (!map || !radiusCircle) return;
+  map.fitBounds(radiusCircle.getBounds(), {
+    paddingTopLeft: [28, 28],
+    paddingBottomRight: isMobileLayout() ? [28, 180] : [40, 40],
+    maxZoom: 11
+  });
+}
 
 function slugifyMuseumText(text) {
   return String(text || '')
@@ -409,9 +489,6 @@ function applyFilters(options = {}) {
   const { autoFit = true, targetLocation = null } = options;
   const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
   const selectedState = document.getElementById('stateFilter').value;
-  const radiusEl = document.getElementById('radiusRange');
-  const maxRadius = userLocation && radiusEl ? parseFloat(radiusEl.value) : null;
-
   filteredMuseums = allMuseums.filter(m => {
     // Reciprocal Program Filter
     if (activeProgramFilter === 'narm') {
@@ -455,17 +532,8 @@ function applyFilters(options = {}) {
       if (!m.has_event_restriction) return false;
     }
 
-    // Distance filter (for Near Me or Zip Code search)
-    if (userLocation && maxRadius) {
-      if (m.lat && m.lon) {
-        const dist = getDistanceMiles(userLocation.lat, userLocation.lon, m.lat, m.lon);
-        m.distance = dist;
-        if (dist > maxRadius) return false;
-      } else {
-        return false;
-      }
-    } else if (userLocation && (!m.lat || !m.lon)) {
-      return false;
+    if (userLocation && m.lat && m.lon) {
+      m.distance = getDistanceMiles(userLocation.lat, userLocation.lon, m.lat, m.lon);
     } else {
       delete m.distance;
     }
@@ -727,6 +795,10 @@ function selectMuseum(id, zoomMap = true, options = {}) {
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  if (isMobileLayout() && zoomMap) {
+    setMobileSheetExpanded(false);
+  }
+
   const marker = markersById[id];
   if (marker && zoomMap) {
     if (clusterPinsEnabled && markerClusterGroup) {
@@ -830,9 +902,8 @@ function setupEventListeners() {
         if (radiusContainer) radiusContainer.style.display = 'flex';
         if (locationSourceText) locationSourceText.textContent = `📍 Zip ${loc.zip || query} (${loc.name})`;
 
-        // Place / move zip marker on map
-        if (window.zipMarker) map.removeLayer(window.zipMarker);
-        window.zipMarker = L.circleMarker([loc.lat, loc.lon], {
+        clearLocationOverlays();
+        zipMarker = L.circleMarker([loc.lat, loc.lon], {
           radius: 9,
           fillColor: '#f59e0b',
           color: '#ffffff',
@@ -841,7 +912,10 @@ function setupEventListeners() {
           fillOpacity: 0.95
         }).bindPopup(`📍 <strong>Zip Code: ${loc.zip || query}</strong><br>${loc.name}`).addTo(map);
 
-        applyFilters({ autoFit: true, targetLocation: loc });
+        syncLocationCircle();
+        applyFilters({ autoFit: false, targetLocation: loc });
+        fitMapToRadius();
+        if (isMobileLayout()) setMobileSheetExpanded(true);
         return;
       }
     }
@@ -859,10 +933,7 @@ function setupEventListeners() {
     if (userLocation && userLocation.label && userLocation.label.startsWith('Zip')) {
       userLocation = null;
       if (radiusContainer) radiusContainer.style.display = 'none';
-      if (window.zipMarker) {
-        map.removeLayer(window.zipMarker);
-        window.zipMarker = null;
-      }
+      clearLocationOverlays();
     }
     if (resetInput && searchInput.value) {
       const isZip = /^\d{5}(?:-\d{4})?$/.test(searchInput.value.trim());
@@ -872,6 +943,10 @@ function setupEventListeners() {
       }
     }
   }
+
+  searchInput.addEventListener('focus', () => {
+    if (isMobileLayout()) setMobileSheetExpanded(true);
+  });
 
   searchInput.addEventListener('input', () => {
     clearTimeout(searchDebounceTimeout);
@@ -958,8 +1033,8 @@ function setupEventListeners() {
         if (radiusContainer) radiusContainer.style.display = 'flex';
         if (locationSourceText) locationSourceText.textContent = '📍 Your Location';
 
-        if (window.userCircle) map.removeLayer(window.userCircle);
-        window.userCircle = L.circleMarker([userLocation.lat, userLocation.lon], {
+        clearLocationOverlays();
+        locationDot = L.circleMarker([userLocation.lat, userLocation.lon], {
           radius: 8,
           fillColor: '#38bdf8',
           color: '#ffffff',
@@ -968,8 +1043,10 @@ function setupEventListeners() {
           fillOpacity: 0.9
         }).bindPopup('📍 Your Location').addTo(map);
 
-        map.setView([userLocation.lat, userLocation.lon], 9);
+        syncLocationCircle();
         applyFilters({ autoFit: false });
+        fitMapToRadius();
+        if (isMobileLayout()) setMobileSheetExpanded(true);
       },
       err => {
         console.error(err);
@@ -982,21 +1059,14 @@ function setupEventListeners() {
 
   radiusRange.addEventListener('input', () => {
     radiusValueText.textContent = `${radiusRange.value} miles`;
-    applyFilters({ autoFit: false });
+    syncLocationCircle();
   });
 
   clearLocationBtn.addEventListener('click', () => {
     userLocation = null;
     activeZipLocation = null;
     radiusContainer.style.display = 'none';
-    if (window.userCircle) {
-      map.removeLayer(window.userCircle);
-      window.userCircle = null;
-    }
-    if (window.zipMarker) {
-      map.removeLayer(window.zipMarker);
-      window.zipMarker = null;
-    }
+    clearLocationOverlays();
     nearMeBtn.innerHTML = `<i data-lucide="map-pin"></i><span>Near Me</span>`;
     lucide.createIcons();
 
@@ -1009,8 +1079,36 @@ function setupEventListeners() {
     applyFilters({ autoFit: false });
   });
 
-  // CSV Export
-  document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+  const exportCsvBtn = document.getElementById('exportCsvBtn');
+  if (exportCsvBtn) exportCsvBtn.addEventListener('click', exportToCsv);
+
+  const sheetHandle = document.getElementById('sheetHandle');
+  if (sheetHandle) {
+    let dragStartY = null;
+    let sheetDragged = false;
+    sheetHandle.addEventListener('click', () => {
+      if (!isMobileLayout()) return;
+      if (sheetDragged) {
+        sheetDragged = false;
+        return;
+      }
+      const sidebar = document.getElementById('sidebar');
+      setMobileSheetExpanded(!sidebar.classList.contains('sheet-expanded'));
+    });
+    sheetHandle.addEventListener('pointerdown', (event) => {
+      if (!isMobileLayout()) return;
+      dragStartY = event.clientY;
+      sheetDragged = false;
+    });
+    sheetHandle.addEventListener('pointerup', (event) => {
+      if (dragStartY == null) return;
+      const dy = dragStartY - event.clientY;
+      dragStartY = null;
+      if (Math.abs(dy) < 28) return;
+      sheetDragged = true;
+      setMobileSheetExpanded(dy > 0);
+    });
+  }
 
   // Settings Modal Elements & Handlers
   const settingsModal = document.getElementById('settingsModal');

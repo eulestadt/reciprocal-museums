@@ -546,6 +546,7 @@ noscript p {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  overscroll-behavior: contain;
 }
 
 .museum-list::-webkit-scrollbar {
@@ -1065,6 +1066,10 @@ noscript p {
   border-color: rgba(56, 189, 248, 0.4);
 }
 
+.settings-card .btn {
+  flex-shrink: 0;
+}
+
 .modal-divider {
   height: 1px;
   background: var(--border-color);
@@ -1127,24 +1132,121 @@ noscript p {
   gap: 0.6rem;
 }
 
+.sheet-handle {
+  display: none;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
-  .sidebar {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    max-width: 100%;
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
+  .app-header {
+    min-height: 56px;
+    height: auto;
+    padding: calc(0.55rem + env(safe-area-inset-top)) 0.75rem 0.55rem;
+    gap: 0.5rem;
   }
-  
-  .sidebar.open {
-    transform: translateX(0);
+
+  .header-left {
+    min-width: 0;
   }
-  
+
+  .app-header h1 {
+    font-size: 1.02rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtitle {
+    display: none;
+  }
+
+  #settingsToggleBtn,
+  #toggleListBtn {
+    display: none !important;
+  }
+
   .map-legend {
     display: none;
+  }
+
+  .sidebar {
+    position: absolute;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    max-height: 30vh;
+    transform: none;
+    border-right: none;
+    border-top: 1px solid var(--border-color);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.4);
+    z-index: 1100;
+    padding-bottom: env(safe-area-inset-bottom);
+    transition: max-height 0.28s ease;
+  }
+
+  .sidebar.sheet-expanded {
+    max-height: min(88dvh, calc(100dvh - 56px - env(safe-area-inset-top)));
+    height: min(88dvh, calc(100dvh - 56px - env(safe-area-inset-top)));
+  }
+
+  .sheet-handle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    width: 100%;
+    padding: 0.55rem 1rem 0.15rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: grab;
+    touch-action: none;
+    flex-shrink: 0;
+  }
+
+  .sheet-handle:active {
+    cursor: grabbing;
+  }
+
+  .sheet-handle-bar {
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background: #64748b;
+  }
+
+  .sheet-handle-label {
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+  }
+
+  .sidebar:not(.sheet-expanded) .program-filter-group,
+  .sidebar:not(.sheet-expanded) .filter-row,
+  .sidebar:not(.sheet-expanded) .restriction-filters,
+  .sidebar:not(.sheet-expanded) .stats-bar,
+  .sidebar:not(.sheet-expanded) .museum-list {
+    display: none !important;
+  }
+
+  .sidebar:not(.sheet-expanded) .sidebar-controls {
+    border-bottom: none;
+    padding-top: 0.5rem;
+    padding-bottom: 0.7rem;
+  }
+
+  .sidebar.sheet-expanded .museum-list {
+    min-height: 0;
+  }
+
+  .modal-content {
+    max-width: calc(100vw - 1.5rem);
   }
 }
